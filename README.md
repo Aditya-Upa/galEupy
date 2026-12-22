@@ -136,26 +136,46 @@ bash upload_genomes_pipeline.sh
 
 ## Web Application Setup <a name="web-application-setup"></a>
 
+`modify_nextjs_app.sh` sets up a genome portal for the database you loaded. It clones
+[P_melonis_web_app](https://github.com/computational-genomics-lab/P_melonis_web_app), which holds one
+portal per folder (`oomycetes/`, `melonis/`, `apiospora/`), and installs one of them. By default
+that's `melonis/`. To set up another, run `PORTAL=oomycetes bash modify_nextjs_app.sh`.
+
 ### 1. Configuration (web.ini)
 ```bash
-PORT = 3000 # port where web application will be launched
-IP_ADDRESS = localhost  # or your server IP
+PORT = 3000           # port where web application will be launched
+IP_ADDRESS = localhost  # or your server IP or domain name
+SITE_NAME = Pythium   # optional: name shown in the header and on the home page
 ```
+The script reads the database connection from `database.ini` (see [Configuration](#configuration)).
+
 ### 2. Launch Web App
 #### Requires Ubuntu version 20 and above
+Run it from the galEupy folder, with your genome files in `genomes/`:
 ```bash
-bash modify_nextjs_app.sh 
+bash modify_nextjs_app.sh
 ```
-### 3. Runtime Requirements
-* Node.js ≥ v19.6.1
-* npm ≥ v9.4.0
-* JBrowse CLI, samtools, and gt (installed automatically)
+The script:
+* installs Node.js 18 (through nvm), PM2, the JBrowse CLI, BLAST, EMBOSS, samtools and genometools
+* writes the database settings to `.env.local` in the portal's folder, readable only by you
+* copies the genomes into the portal, builds the JBrowse configuration and the BLAST databases
+* builds the portal and starts it under PM2 on `PORT`
 
-### Access Application
+### 3. Running the Application
+The portal runs in the background under PM2, which restarts it if it crashes:
 ```bash
-cd galEupy_webApplication
-npm run dev
+pm2 status                          # is it running?
+pm2 logs galeupy-melonis-3000       # its output (the name is galeupy-<portal>-<port>)
+pm2 startup                         # once: start PM2's apps when the server boots
 ```
+After changing the portal's code, rebuild it and reload:
+```bash
+cd galEupy_webApplication/melonis
+NEXT_DIST_DIR=.next-prod npx next build
+pm2 reload galeupy-melonis-3000
+```
+Don't run `npm run dev` under PM2. It's a development server, and it restarts in a loop when its
+port is still held.
 
 ## Troubleshooting <a name="troubleshooting"></a>
 
@@ -171,8 +191,12 @@ npm run dev
 
 #### 3. Web App Dependencies:
 
-* Run with sudo for global package installations
+* The script uses sudo for system packages only. Node.js, PM2 and the JBrowse CLI are installed
+  for your user through nvm.
 * Check network permissions for IP/port binding
+* If the portal doesn't start, `pm2 logs <name>` shows why. A wrong password in `database.ini`
+  shows up there as a database error: fix it, run the script again, or edit `.env.local` in the
+  portal's folder and run `pm2 reload <name>`.
 
 #### **Maintainers:** Computational Genomics Lab
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
